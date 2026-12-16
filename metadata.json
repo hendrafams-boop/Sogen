@@ -1,0 +1,6 @@
+{
+  "name": "SocialGen Pro",
+  "description": "Studio konten media sosial berbasis AI dengan PWA untuk UMKM, kreator, dan digital marketer Indonesia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

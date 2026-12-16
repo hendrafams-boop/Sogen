@@ -1,0 +1,412 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Workspace Relational Helpers (Master Gate)
+    function workspaceExists(wsId) {
+      return exists(/databases/$(database)/documents/workspaces/$(wsId));
+    }
+
+    function isWorkspaceOwner(wsId) {
+      return isVerified() &&
+        workspaceExists(wsId) &&
+        get(/databases/$(database)/documents/workspaces/$(wsId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isWorkspaceMemberDoc(wsId) {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid));
+    }
+
+    function isWorkspaceMember(wsId) {
+      return isWorkspaceOwner(wsId) || isWorkspaceMemberDoc(wsId);
+    }
+
+    function canEditInWorkspace(wsId) {
+      return isWorkspaceOwner(wsId) || (
+        isWorkspaceMemberDoc(wsId) &&
+        get(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid)).data.role in ['owner', 'editor']
+      );
+    }
+
+    function canApproveInWorkspace(wsId) {
+      return isWorkspaceOwner(wsId) || (
+        isWorkspaceMemberDoc(wsId) &&
+        get(/databases/$(database)/documents/workspaces/$(wsId)/members/$(request.auth.uid)).data.role in ['owner', 'reviewer']
+      );
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'defaultWorkspaceId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'defaultWorkspaceId', 'language', 'theme', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        isValidId(data.defaultWorkspaceId) &&
+        (!('language' in data) || data.language in ['id', 'en']) &&
+        (!('theme' in data) || data.theme in ['light', 'dark']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll(['name', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'ownerUid', 'businessCategory', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidId(data.ownerUid) &&
+        (!('businessCategory' in data) || (data.businessCategory is string && data.businessCategory.size() <= 60)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'addedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['owner', 'editor', 'reviewer'] &&
+        isValidId(data.addedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSocialPost(data) {
+      return data.keys().hasAll(['title', 'description', 'postType', 'mediaType', 'aspectRatio', 'platforms', 'caption', 'hashtags', 'cta', 'tone', 'status', 'authorUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'title', 'description', 'postType', 'mediaType', 'aspectRatio', 'platforms',
+          'caption', 'hashtags', 'cta', 'tone', 'templateId', 'textOverlay',
+          'filterPreset', 'visualPresetUrl', 'isAiVisual', 'videoScript', 'productTag',
+          'scheduledAt', 'status', 'reviewNote', 'authorUid',
+          'views', 'likes', 'comments', 'shares', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+        data.postType is string && data.postType.size() >= 1 && data.postType.size() <= 40 &&
+        data.mediaType in ['video', 'image'] &&
+        data.aspectRatio in ['9:16', '1:1', '4:5', '16:9'] &&
+        data.platforms is list && data.platforms.size() >= 1 && data.platforms.size() <= 7 && data.platforms[0] is string &&
+        data.caption is string && data.caption.size() <= 2200 &&
+        data.hashtags is list && data.hashtags.size() <= 15 && (data.hashtags.size() == 0 || data.hashtags[0] is string) &&
+        data.cta is string && data.cta.size() <= 200 &&
+        data.tone in ['Formal', 'Casual', 'Humorous', 'Professional'] &&
+        (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 64)) &&
+        (!('textOverlay' in data) || (data.textOverlay is string && data.textOverlay.size() <= 160)) &&
+        (!('filterPreset' in data) || (data.filterPreset is string && data.filterPreset.size() <= 40)) &&
+        (!('visualPresetUrl' in data) || (data.visualPresetUrl is string && data.visualPresetUrl.size() <= 500)) &&
+        (!('isAiVisual' in data) || data.isAiVisual is bool) &&
+        (!('videoScript' in data) || (data.videoScript is string && data.videoScript.size() <= 3000)) &&
+        (!('productTag' in data) || (data.productTag is string && data.productTag.size() <= 120)) &&
+        (!('scheduledAt' in data) || (data.scheduledAt is string && data.scheduledAt.size() <= 40)) &&
+        data.status in ['draft', 'in_review', 'approved', 'scheduled', 'published', 'failed', 'archived'] &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300)) &&
+        isValidId(data.authorUid) &&
+        (!('views' in data) || (data.views is number && data.views >= 0)) &&
+        (!('likes' in data) || (data.likes is number && data.likes >= 0)) &&
+        (!('comments' in data) || (data.comments is number && data.comments >= 0)) &&
+        (!('shares' in data) || (data.shares is number && data.shares >= 0)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBrandKit(data) {
+      return data.keys().hasAll(['brandName', 'primaryColor', 'secondaryColor', 'fontPreference', 'autoWatermark', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['brandName', 'primaryColor', 'secondaryColor', 'fontPreference', 'watermarkText', 'autoWatermark', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80 &&
+        data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 20 &&
+        data.secondaryColor is string && data.secondaryColor.size() >= 4 && data.secondaryColor.size() <= 20 &&
+        data.fontPreference is string && data.fontPreference.size() >= 1 && data.fontPreference.size() <= 50 &&
+        (!('watermarkText' in data) || (data.watermarkText is string && data.watermarkText.size() <= 60)) &&
+        data.autoWatermark is bool &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['name', 'postType', 'tone', 'templateStyle', 'captionTemplate', 'hashtagSet', 'authorUid', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'postType', 'tone', 'templateStyle', 'captionTemplate', 'hashtagSet', 'authorUid', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.postType is string && data.postType.size() >= 1 && data.postType.size() <= 40 &&
+        data.tone is string && data.tone.size() >= 1 && data.tone.size() <= 30 &&
+        data.templateStyle is string && data.templateStyle.size() >= 1 && data.templateStyle.size() <= 50 &&
+        data.captionTemplate is string && data.captionTemplate.size() <= 1500 &&
+        data.hashtagSet is list && data.hashtagSet.size() <= 15 && (data.hashtagSet.size() == 0 || data.hashtagSet[0] is string) &&
+        isValidId(data.authorUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll(['platform', 'handle', 'accountName', 'status', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['platform', 'handle', 'accountName', 'followersCount', 'status', 'ownerUid', 'createdAt']) &&
+        data.platform in ['instagram', 'facebook', 'tiktok', 'threads'] &&
+        data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 80 &&
+        data.accountName is string && data.accountName.size() >= 1 && data.accountName.size() <= 80 &&
+        (!('followersCount' in data) || (data.followersCount is number && data.followersCount >= 0)) &&
+        data.status in ['connected', 'disconnected'] &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBioLink(data) {
+      return data.keys().hasAll(['label', 'url', 'clicks', 'conversions', 'revenueIdr', 'active', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['label', 'url', 'category', 'clicks', 'conversions', 'revenueIdr', 'active', 'ownerUid', 'createdAt']) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.url is string && data.url.size() >= 4 && data.url.size() <= 300 &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 40)) &&
+        data.clicks is number && data.clicks >= 0 &&
+        data.conversions is number && data.conversions >= 0 &&
+        data.revenueIdr is number && data.revenueIdr >= 0 &&
+        data.active is bool &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['name', 'contact', 'sourcePlatform', 'estimatedValueIdr', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'contact', 'sourcePlatform', 'campaignTitle', 'estimatedValueIdr', 'ownerUid', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.contact is string && data.contact.size() >= 3 && data.contact.size() <= 120 &&
+        data.sourcePlatform is string && data.sourcePlatform.size() >= 1 && data.sourcePlatform.size() <= 40 &&
+        (!('campaignTitle' in data) || (data.campaignTitle is string && data.campaignTitle.size() <= 100)) &&
+        data.estimatedValueIdr is number && data.estimatedValueIdr >= 0 &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInboxComment(data) {
+      return data.keys().hasAll(['platform', 'authorHandle', 'message', 'replied', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['platform', 'authorHandle', 'message', 'replyText', 'replied', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.platform in ['instagram', 'facebook', 'tiktok', 'threads'] &&
+        data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 80 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        (!('replyText' in data) || (data.replyText is string && data.replyText.size() <= 500)) &&
+        data.replied is bool &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Users Collection (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'defaultWorkspaceId', 'language', 'theme', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Workspaces & Subcollections
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow list: if isVerified() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(workspaceId) && isVerified() &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'businessCategory', 'updatedAt']);
+      allow delete: if isValidId(workspaceId) && isWorkspaceOwner(workspaceId);
+
+      // Members subcollection
+      match /members/{memberId} {
+        allow get: if isValidId(workspaceId) && isValidId(memberId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(memberId) &&
+          isWorkspaceOwner(workspaceId) &&
+          isValidMember(incoming()) &&
+          incoming().uid == memberId &&
+          incoming().addedBy == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(memberId) &&
+          isWorkspaceOwner(workspaceId) &&
+          isValidMember(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().addedBy == existing().addedBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+        allow delete: if isValidId(workspaceId) && isValidId(memberId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Posts subcollection
+      match /posts/{postId} {
+        allow get: if isValidId(workspaceId) && isValidId(postId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(postId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidSocialPost(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(postId) &&
+          isValidSocialPost(incoming()) &&
+          existing().status != 'archived' &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Editor/Owner full content edit
+            (canEditInWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'postType', 'mediaType', 'aspectRatio', 'platforms',
+                'caption', 'hashtags', 'cta', 'tone', 'templateId', 'textOverlay',
+                'filterPreset', 'visualPresetUrl', 'isAiVisual', 'videoScript', 'productTag',
+                'scheduledAt', 'status', 'updatedAt'
+              ])) ||
+            // Action 2: Reviewer Approval Workflow
+            (canApproveInWorkspace(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewNote', 'updatedAt'])) ||
+            // Action 3: Member Metrics Update
+            (isWorkspaceMember(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['views', 'likes', 'comments', 'shares', 'updatedAt']))
+          );
+        allow delete: if isValidId(workspaceId) && isValidId(postId) && canEditInWorkspace(workspaceId);
+      }
+
+      // Brand Kits subcollection
+      match /brandKits/{kitId} {
+        allow get: if isValidId(workspaceId) && isValidId(kitId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(kitId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidBrandKit(incoming()) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(kitId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidBrandKit(incoming()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'brandName', 'primaryColor', 'secondaryColor', 'fontPreference', 'watermarkText', 'autoWatermark', 'updatedAt'
+          ]);
+        allow delete: if isValidId(workspaceId) && isValidId(kitId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Templates subcollection
+      match /templates/{templateId} {
+        allow get: if isValidId(workspaceId) && isValidId(templateId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(templateId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidTemplate(incoming()) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(workspaceId) && isValidId(templateId) && canEditInWorkspace(workspaceId);
+      }
+
+      // Connected Accounts subcollection
+      match /accounts/{accountId} {
+        allow get: if isValidId(workspaceId) && isValidId(accountId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(accountId) &&
+          isWorkspaceOwner(workspaceId) &&
+          isValidAccount(incoming()) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(accountId) &&
+          isWorkspaceOwner(workspaceId) &&
+          isValidAccount(incoming()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'followersCount', 'accountName']);
+        allow delete: if isValidId(workspaceId) && isValidId(accountId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Bio Links subcollection
+      match /bioLinks/{linkId} {
+        allow get: if isValidId(workspaceId) && isValidId(linkId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(linkId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidBioLink(incoming()) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(linkId) &&
+          canEditInWorkspace(workspaceId) &&
+          isValidBioLink(incoming()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'url', 'category', 'clicks', 'conversions', 'revenueIdr', 'active']);
+        allow delete: if isValidId(workspaceId) && isValidId(linkId) && canEditInWorkspace(workspaceId);
+      }
+
+      // Leads subcollection
+      match /leads/{leadId} {
+        allow get: if isValidId(workspaceId) && isValidId(leadId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(leadId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidLead(incoming()) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(workspaceId) && isValidId(leadId) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Inbox Comments subcollection
+      match /inboxComments/{commentId} {
+        allow get: if isValidId(workspaceId) && isValidId(commentId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isValidId(workspaceId) && isValidId(commentId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidInboxComment(incoming()) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(workspaceId) && isValidId(commentId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidInboxComment(incoming()) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['replyText', 'replied', 'updatedAt']);
+        allow delete: if isValidId(workspaceId) && isValidId(commentId) && isWorkspaceOwner(workspaceId);
+      }
+    }
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile for an authenticated SocialGen Pro user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 200 },
+        "defaultWorkspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["id", "en"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "defaultWorkspaceId", "createdAt", "updatedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Team workspace containing brand kits, posts, templates, and social accounts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessCategory": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Collaborator membership and role inside a workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["owner", "editor", "reviewer"] },
+        "addedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "addedBy", "createdAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Generated and scheduled social media content item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "postType": { "type": "string", "maxLength": 40 },
+        "mediaType": { "type": "string", "enum": ["video", "image"] },
+        "aspectRatio": { "type": "string", "enum": ["9:16", "1:1", "4:5", "16:9"] },
+        "platforms": { "type": "array" },
+        "caption": { "type": "string", "maxLength": 2200 },
+        "hashtags": { "type": "array" },
+        "cta": { "type": "string", "maxLength": 200 },
+        "tone": { "type": "string", "enum": ["Formal", "Casual", "Humorous", "Professional"] },
+        "templateId": { "type": "string", "maxLength": 64 },
+        "textOverlay": { "type": "string", "maxLength": 160 },
+        "filterPreset": { "type": "string", "maxLength": 40 },
+        "visualPresetUrl": { "type": "string", "maxLength": 500 },
+        "isAiVisual": { "type": "boolean" },
+        "videoScript": { "type": "string", "maxLength": 3000 },
+        "productTag": { "type": "string", "maxLength": 120 },
+        "scheduledAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "in_review", "approved", "scheduled", "published", "failed", "archived"] },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "views": { "type": "number" },
+        "likes": { "type": "number" },
+        "comments": { "type": "number" },
+        "shares": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "postType", "mediaType", "aspectRatio", "platforms", "caption", "hashtags", "cta", "tone", "status", "authorUid", "createdAt", "updatedAt"]
+    },
+    "BrandKit": {
+      "title": "BrandKit",
+      "description": "Brand visual identity settings for a workspace.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "secondaryColor": { "type": "string", "maxLength": 20 },
+        "fontPreference": { "type": "string", "maxLength": 50 },
+        "watermarkText": { "type": "string", "maxLength": 60 },
+        "autoWatermark": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "primaryColor", "secondaryColor", "fontPreference", "autoWatermark", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "SavedTemplate": {
+      "title": "SavedTemplate",
+      "description": "Reusable caption, hashtag, or design template.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "postType": { "type": "string", "maxLength": 40 },
+        "tone": { "type": "string", "maxLength": 30 },
+        "templateStyle": { "type": "string", "maxLength": 50 },
+        "captionTemplate": { "type": "string", "maxLength": 1500 },
+        "hashtagSet": { "type": "array" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "postType", "tone", "templateStyle", "captionTemplate", "hashtagSet", "authorUid", "createdAt"]
+    },
+    "ConnectedAccount": {
+      "title": "ConnectedAccount",
+      "description": "Connected social media channel configuration.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "tiktok", "threads"] },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "accountName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "followersCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["connected", "disconnected"] },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "handle", "accountName", "status", "ownerUid", "createdAt"]
+    },
+    "BioLink": {
+      "title": "BioLink",
+      "description": "Link in Bio destination and conversion counter.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "url": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 40 },
+        "clicks": { "type": "number" },
+        "conversions": { "type": "number" },
+        "revenueIdr": { "type": "number" },
+        "active": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["label", "url", "clicks", "conversions", "revenueIdr", "active", "ownerUid", "createdAt"]
+    },
+    "LeadEntry": {
+      "title": "LeadEntry",
+      "description": "Customer lead or ROI conversion captured from social bio/post.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "contact": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "sourcePlatform": { "type": "string", "maxLength": 40 },
+        "campaignTitle": { "type": "string", "maxLength": 100 },
+        "estimatedValueIdr": { "type": "number" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "contact", "sourcePlatform", "estimatedValueIdr", "ownerUid", "createdAt"]
+    },
+    "InboxComment": {
+      "title": "InboxComment",
+      "description": "Unified social comment entry for inbox management.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "tiktok", "threads"] },
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "replyText": { "type": "string", "maxLength": 500 },
+        "replied": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "authorHandle", "message", "replied", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile (strictly owner-only)."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Team workspace root document."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Team member role records."
+    },
+    "/workspaces/{workspaceId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "Generated and scheduled social media posts."
+    },
+    "/workspaces/{workspaceId}/brandKits/{kitId}": {
+      "schema": { "$ref": "#/entities/BrandKit" },
+      "description": "Workspace brand identity kits."
+    },
+    "/workspaces/{workspaceId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/SavedTemplate" },
+      "description": "Saved reusable templates."
+    },
+    "/workspaces/{workspaceId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/ConnectedAccount" },
+      "description": "Connected social media accounts."
+    },
+    "/workspaces/{workspaceId}/bioLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/BioLink" },
+      "description": "Link in Bio entries."
+    },
+    "/workspaces/{workspaceId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/LeadEntry" },
+      "description": "Captured leads and ROI tracking."
+    },
+    "/workspaces/{workspaceId}/inboxComments/{commentId}": {
+      "schema": { "$ref": "#/entities/InboxComment" },
+      "description": "Unified social comment inbox."
+    }
+  }
+}
